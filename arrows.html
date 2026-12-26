@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Move the stage</title><style>
+*{box-sizing:border-box}body{margin:0;background:#14171a;color:#e8ebee;font:16px/1.4 system-ui,sans-serif;padding:14px;user-select:none}
+#pic{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;max-height:calc(100vh - 190px);margin:0 auto}
+img{width:100%;height:100%;display:block;object-fit:contain}#none{position:absolute;inset:0;display:grid;place-items:center;color:#98a2ac;padding:20px;text-align:center}
+.row{display:flex;gap:26px;align-items:center;margin-top:14px;flex-wrap:wrap}.keys{display:grid;grid-template-columns:repeat(3,58px);gap:5px}
+.k{height:42px;border-radius:7px;background:#1d2125;border:1px solid #343b42;display:grid;place-items:center;font-size:14px;color:#98a2ac}.k.on{background:#ffb340;color:#14171a;font-weight:700}
+.k:nth-child(1){grid-column:2}.k:nth-child(2){grid-column:1;grid-row:2}.k:nth-child(3){grid-row:2}.k:nth-child(4){grid-row:2}.zk{display:grid;grid-template-rows:42px 42px;width:58px;gap:5px}.zk .k:nth-child(n){grid-column:1;grid-row:auto}
+.speed{flex:1;min-width:260px}.speed b{font-size:22px;font-variant-numeric:tabular-nums}input{width:100%;margin:8px 0 2px;accent-color:#ffb340}.ends{display:flex;justify-content:space-between;color:#98a2ac;font-size:13px}
+.xy{font-size:20px;font-variant-numeric:tabular-nums;white-space:pre;line-height:1.5}button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 18px;cursor:pointer;background:#343b42;color:#e8ebee}
+button.go{background:#5cc47f;color:#10240f}button.off{background:#e5533d;color:#fff}button[hidden]{display:none}#text{margin-top:10px;min-height:24px}
+body.char #pic{max-height:calc(100vh - 300px)}#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#ov.pick{pointer-events:auto;cursor:crosshair}button.on{background:#ffb340;color:#14171a}#char{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px;border:1px solid #343b42;border-radius:10px}#char[hidden]{display:none}#char input{width:70px;margin:0;background:#1d2125;color:#e8ebee;border:1px solid #343b42;border-radius:6px;padding:7px;font:inherit}#result{margin:10px 0 0;padding:10px;border:1px solid #343b42;border-radius:10px;font:13px/1.45 ui-monospace,Menlo,monospace;color:#c9d0d6;white-space:pre-wrap}#result[hidden]{display:none}#info{font-variant-numeric:tabular-nums;white-space:pre;font-size:14px;line-height:1.45;color:#c9d0d6}</style></head><body>
+<div id="pic"><img id="img" alt="live microscope picture" hidden><div id="none"></div><canvas id="ov"></canvas></div>
+<div class="row"><div class="keys"><div class="k" id="up">↑ y −</div><div class="k" id="left">← x −</div><div class="k" id="down">↓ y +</div><div class="k" id="right">→ x +</div></div><div class="zk"><div class="k" id="w">W z +</div><div class="k" id="s_">S z −</div></div>
+<div class="speed">Speed <b id="s"></b><input id="v" type="range" min="0" max="100" value="50" aria-label="speed"><div class="ends"><span>slower (key −)</span><span>faster (key +)</span></div></div>
+<div class="xy" id="xy"></div>
+<div style="display:flex;gap:8px"><button class="go" id="start">Start</button><button class="go" id="yes" hidden>Yes, it is there</button><button id="zero" hidden>Back to 0</button><button id="squareb" hidden>Square 100 µm</button><button class="off" id="stop">Motors off (Esc)</button><button id="crossb">Crosshair (X)</button><button id="charb">Characterise (C)</button></div></div>
+<div id="char" hidden><button id="scaleb">Set scale</button><label>known length <input id="known" type="number" value="100" min="1" step="any"> µm</label><button id="clearb">Clear trace</button><button id="csvb">Save CSV</button><div id="info"></div></div>
+<div id="text"></div><pre id="result" hidden></pre><script>
+const $=i=>document.getElementById(i),K={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'w',W:'w',s:'s_',S:'s_'},held=new Set;let press=null,over=false,busy=false;
+const speed=()=>.002*Math.pow(100,$('v').value/100),label=()=>{const u=speed()*1000;$('s').textContent=(u<10?u.toFixed(1):u.toFixed(0))+' µm per second'};
+$('v').oninput=label;label();
+const paint=()=>Object.values(K).forEach(n=>$(n).classList.toggle('on',held.has(n)));
+addEventListener('keydown',e=>{if(e.target.id=='known')return;if('xX'.includes(e.key)&&e.key){setCross(!cross);return}if('cC'.includes(e.key)&&e.key){setChar(!charOn);return}if(K[e.key]){e.preventDefault();held.add(K[e.key]);paint()}else if(e.key=='Escape')press='off';else if('+=-'.includes(e.key)){$('v').value=+$('v').value+(e.key=='-'?-5:5);label()}},true);
+addEventListener('keyup',e=>{if(K[e.key]){e.preventDefault();held.delete(K[e.key]);paint()}},true);
+const drop=()=>{held.clear();paint()};addEventListener('blur',drop);document.addEventListener('visibilitychange',drop);
+for(const[b,p]of[['start','start'],['yes','yes'],['zero','zero'],['squareb','square'],['stop','off']])$(b).onclick=e=>{press=p;e.target.blur()};
+$('v').onchange=e=>e.target.blur();
+async function tell(){if(over||busy)return;busy=true;const p=press;press=null;try{const r=await fetch('in',{method:'POST',signal:AbortSignal.timeout(1500),body:JSON.stringify({x:held.has('right')-held.has('left'),y:held.has('down')-held.has('up'),z:held.has('w')-held.has('s_'),speed:speed(),press:p,umpx:sendUmpx})}),a=await r.json();
+ $('text').textContent=a.text;got(a);const f=v=>(v<0?'−':'+')+Math.abs(v).toFixed(3);$('xy').textContent=`x ${f(a.place[0])} mm\ny ${f(a.place[1])} mm\nz ${f(a.place[2])} mm`;
+ $('start').hidden=a.state!='ready';$('yes').hidden=a.state!='ask';$('zero').hidden=a.state!='moving';$('squareb').hidden=a.state!='moving';$('result').textContent=a.result||'';$('result').hidden=!a.result;$('stop').hidden=a.state=='off';$('none').textContent=a.picture?'':a.picture_text;$('img').hidden=!a.picture;if(a.state=='off')over=true}
+ catch(e){if(p)press=p;$('text').textContent='No contact with the program. The motors switch off by themselves.'}busy=false}
+setInterval(tell,50);
+const pic=()=>{if(!over)$('img').src='picture?'+performance.now()};$('img').onload=()=>setTimeout(pic,30);$('img').onerror=()=>setTimeout(pic,500);pic();
+const FW=1920,FH=1080,ov=$('ov'),g=ov.getContext('2d');
+let lastMove=-1e9,cross=false,charOn=false,umpx=0,sendUmpx=null,trace=[],track=[0,0],place=[0,0,0],pick=null,ruler=null,t0=0;
+const setCross=v=>{cross=v;$('crossb').classList.toggle('on',v)};
+const setChar=v=>{charOn=v;$('charb').classList.toggle('on',v);$('char').hidden=!v;document.body.classList.toggle('char',v);if(v)setCross(true);else stopPick()};
+const stopPick=()=>{pick=null;ov.classList.remove('pick');$('scaleb').classList.remove('on')};
+$('crossb').onclick=e=>{setCross(!cross);e.target.blur()};$('charb').onclick=e=>{setChar(!charOn);e.target.blur()};
+$('scaleb').onclick=e=>{e.target.blur();if(pick)return stopPick();pick=[];ruler=null;ov.classList.add('pick');e.target.classList.add('on');
+ $('info').textContent='Click one edge of a bond pad, then the opposite edge.'};
+$('clearb').onclick=e=>{e.target.blur();trace=[]};
+function rect(){const b=$('pic').getBoundingClientRect(),s=Math.min(b.width/FW,b.height/FH);return{s,x:(b.width-FW*s)/2,y:(b.height-FH*s)/2,w:b.width,h:b.height}}
+ov.onclick=e=>{if(!pick)return;const r=rect();pick.push([(e.offsetX-r.x)/r.s,(e.offsetY-r.y)/r.s]);
+ if(pick.length==2){const d=Math.hypot(pick[1][0]-pick[0][0],pick[1][1]-pick[0][1]),k=+$('known').value;
+  if(d>2&&k>0){umpx=k/d;sendUmpx=umpx;ruler=pick}stopPick()}};
+function got(a){track=a.track||track;if(sendUmpx===null)umpx=a.umpx||0;else if(a.umpx===sendUmpx)sendUmpx=null;place=a.place;if(!charOn)return;const now=performance.now();if(['up','down','left','right'].some(k=>held.has(k))||a.state=='square')lastMove=now;if(now-lastMove>500)return;const l=trace[trace.length-1];
+ if(!l)t0=now;if(!l||Math.hypot(track[0]-l.t[0],track[1]-l.t[1])>0.3||place.some((v,i)=>v!=l.p[i]))
+  {trace.push({ms:now-t0,t:[...track],p:[...place]});if(trace.length>50000)trace.shift()}}
+const um=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1);
+function info(){if(!charOn||pick)return;let s=umpx?`scale ${umpx.toFixed(4)} µm/px (${(1/umpx).toFixed(2)} px/µm)`:'scale not set: Set scale, then click across a bond pad';
+ if(trace.length>1){const a=trace[0],b=trace[trace.length-1],ox=-(b.t[0]-a.t[0]),oy=-(b.t[1]-a.t[1]);let len=0;
+  for(let i=1;i<trace.length;i++)len+=Math.hypot(trace[i].t[0]-trace[i-1].t[0],trace[i].t[1]-trace[i-1].t[1]);
+  const sx=(b.p[0]-a.p[0])*1000,sy=(b.p[1]-a.p[1])*1000,sz=(b.p[2]-a.p[2])*1000,sd=Math.hypot(sx,sy);
+  s+=`\ncrosshair on the die  x ${um(ox)} px  y ${um(oy)} px  path ${len.toFixed(1)} px`;
+  if(umpx){const od=Math.hypot(ox,oy)*umpx;s+=`\n                      x ${um(ox*umpx)} µm  y ${um(oy*umpx)} µm  straight ${od.toFixed(1)} µm  path ${(len*umpx).toFixed(1)} µm`;
+   s+=`\nstage, encoders       x ${um(sx)} µm  y ${um(sy)} µm  z ${um(sz)} µm`;
+   if(sd>5&&od>5)s+=`\noptical / encoder ${(od/sd).toFixed(3)}   angle optical − encoder ${(((Math.atan2(oy,ox)-Math.atan2(sy,sx))*180/Math.PI+540)%360-180).toFixed(1)}°`}}
+ $('info').textContent=s}
+$('csvb').onclick=e=>{e.target.blur();const rows=['time_s,picture_x_px,picture_y_px,crosshair_x_um,crosshair_y_um,stage_x_mm,stage_y_mm,stage_z_mm'];
+ const a=trace[0];for(const q of trace){const cx=a?-(q.t[0]-a.t[0])*umpx:0,cy=a?-(q.t[1]-a.t[1])*umpx:0;
+  rows.push([(q.ms/1000).toFixed(3),q.t[0],q.t[1],umpx?cx.toFixed(2):'',umpx?cy.toFixed(2):'',...q.p].join(','))}
+ const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([rows.join('\n')+'\n'],{type:'text/csv'}));
+ l.download='trace_'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.csv';l.click()};
+function draw(){const r=rect(),d=devicePixelRatio||1,W=Math.round(r.w*d),H=Math.round(r.h*d);if(ov.width!=W||ov.height!=H){ov.width=W;ov.height=H}
+ g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.w,r.h);const P=(x,y)=>[r.x+x*r.s,r.y+y*r.s],[cx,cy]=P(FW/2,FH/2);
+ if(charOn&&trace.length>1){g.strokeStyle='#3ddc84';g.lineWidth=2;g.lineJoin='round';g.beginPath();
+  trace.forEach((q,i)=>{const[x,y]=P(FW/2+track[0]-q.t[0],FH/2+track[1]-q.t[1]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  const[x,y]=P(FW/2+track[0]-trace[0].t[0],FH/2+track[1]-trace[0].t[1]);g.fillStyle='#3ddc84';g.beginPath();g.arc(x,y,4,0,7);g.fill()}
+ if(cross){g.strokeStyle='rgba(255,77,77,.9)';g.lineWidth=1;g.beginPath();const gap=8;
+  g.moveTo(r.x,cy);g.lineTo(cx-gap,cy);g.moveTo(cx+gap,cy);g.lineTo(r.x+FW*r.s,cy);g.moveTo(cx,r.y);g.lineTo(cx,cy-gap);g.moveTo(cx,cy+gap);g.lineTo(cx,r.y+FH*r.s);g.stroke();
+  if(umpx){const k=+$('known').value||100,h=k/umpx/2*r.s;g.strokeRect(cx-h,cy-h,2*h,2*h);g.fillStyle='rgba(255,77,77,.9)';g.font='12px system-ui';g.fillText(k+' µm',cx+h+4,cy-h+12)}}
+ const m=pick&&pick.length?pick:ruler;if(m&&charOn){g.strokeStyle='#4da3ff';g.fillStyle='#4da3ff';g.lineWidth=1.5;g.beginPath();
+  m.forEach((q,i)=>{const[x,y]=P(...q);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();m.forEach(q=>{const[x,y]=P(...q);g.beginPath();g.arc(x,y,3,0,7);g.fill()})}
+ info();requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+</script></body></html>

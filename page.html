@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Stage demo</title>
+<style>
+:root{--bg:#f6f7f8;--card:#fff;--ink:#1c2126;--dim:#68727c;--line:#d9dee3;--x:#c8452f;--y:#2b8a4b;--z:#2f66c4;--real:#e08a00}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2125;--ink:#e8ebee;--dim:#98a2ac;--line:#343b42;--x:#f0755f;--y:#5cc47f;--z:#79a5f5;--real:#ffb340}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:20px}
+h1{font-size:20px;margin:0 0 14px}.row{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+h2{font-size:14px;margin:0 0 6px;font-weight:600}canvas{width:100%;display:block}.bar{display:flex;gap:14px;align-items:center;margin:14px 0}
+button{font:inherit;font-weight:600;padding:8px 20px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}input{flex:1}
+.n{font-variant-numeric:tabular-nums}table{border-collapse:collapse;width:100%}td,th{text-align:right;padding:4px 8px;font-variant-numeric:tabular-nums}th{color:var(--dim);font-weight:500}tr.on td{font-weight:700;background:var(--bg)}
+p{margin:6px 0 0;color:var(--dim);font-size:13px}@media(max-width:850px){.row{grid-template-columns:1fr}}</style></head><body>
+<h1 id="title"></h1><div class="row"><div class="card"><h2>The machine (drag to turn)</h2><canvas id="m" height="440"></canvas></div>
+<div class="card"><h2>What the microscope sees</h2><canvas id="v" height="440"></canvas></div></div>
+<div class="bar"><button id="play">Pause</button><input id="t" type="range" min="0" step="0.01" aria-label="time"><span class="n" id="now"></span></div>
+<div class="row"><div class="card"><table id="pts"></table></div><div class="card"><table id="live"></table><p id="note"></p></div></div>
+<script>
+const D=/*DATA*/null,F=D.frames,T=F[F.length-1][0],$=i=>document.getElementById(i),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ARM=15,LONG=71.77,RAISE=.3,REACH=72.24,r=REACH-RAISE,ZERO=(Math.sqrt(r*r-3*(r*r-LONG*LONG))-r)/3,HALF=14.5,W=9;
+let t=0,run=true,last=0,yaw=-.65,pitch=.5;$('t').max=T;
+$('title').textContent=D.real?'Simulation, and what the real stage did':'Simulation';
+$('note').textContent=D.real?'Orange = the real stage, from its encoders.':'Nothing has moved yet: this is only the simulation.';
+$('pts').innerHTML='<tr><th>point</th><th>x mm</th><th>y mm</th><th>z mm</th><th>there after</th></tr>'+D.points.map((p,i)=>`<tr><td>${i+1}</td>${p.map(v=>`<td>${v.toFixed(3)}</td>`).join('')}<td>${D.arrivals[i].toFixed(1)} s</td></tr>`).join('');
+function mix(A,t){let a=0,b=A.length-1;while(b-a>1){const m=a+b>>1;A[m][0]<=t?a=m:b=m}const p=A[a],q=A[b],k=Math.min(1,Math.max(0,(t-p[0])/((q[0]-p[0])||1)));return p.map((v,i)=>v+k*(q[i]-v))}
+function fit(c){const s=devicePixelRatio||1,w=c.clientWidth,h=440;if(c.width!=Math.round(w*s)){c.width=Math.round(w*s);c.height=h*s}c.style.height=h+'px';const g=c.getContext('2d');g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+const turn=(i,a,b,c)=>{const p=[0,0,0];p[i]=a;p[(i+1)%3]=b;p[(i+2)%3]=c;return p};
+function machine(f){const[g,w,h]=fit($('m')),s=Math.min(w,h)/150,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const P=p=>{const q=[p[0]+30,p[1]+30,p[2]+30],a=q[0]*cy-q[1]*sy,b=q[0]*sy+q[1]*cy;return[w/2+a*s,h/2-(q[2]*cp-b*sp)*s,b*cp+q[2]*sp]};
+ const L=(a,b,c,k)=>{const p=P(a),q=P(b);g.strokeStyle=c;g.lineWidth=k;g.lineCap='round';g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()},O=(a,c,k)=>{const p=P(a);g.fillStyle=c;g.beginPath();g.arc(p[0],p[1],k,0,7);g.fill()};
+ const ink=css('--ink'),dim=css('--dim'),col=[css('--x'),css('--y'),css('--z')],at=f.slice(1,4),H=HALF,E=[];
+ for(let i=0;i<3;i++){const a=f[4+i]*Math.PI/180,sn=Math.sin(a),cs=Math.cos(a),shaft=[-(ZERO+REACH)-H,-(ZERO+ARM),-ZERO],ball=[-(ZERO+REACH)-H+ARM*sn+RAISE*cs,-(ZERO+ARM)+ARM*cs-RAISE*sn,-ZERO];
+  const o=[at[i],at[(i+1)%3],at[(i+2)%3]],B=15;
+  for(const[y1,z1,y2,z2]of[[-B,-B,B,-B],[B,-B,B,B],[B,B,-B,B],[-B,B,-B,-B]]){L(turn(i,shaft[0]+y1,shaft[1]+z1,shaft[2]-26),turn(i,shaft[0]+y2,shaft[1]+z2,shaft[2]-26),dim,1.5)}
+  L(turn(i,shaft[0],shaft[1],shaft[2]-26),turn(i,...shaft),dim,4);
+  for(const e of[-W,W]){L(turn(i,shaft[0],shaft[1],shaft[2]+e),turn(i,ball[0],ball[1],ball[2]+e),ink,5);const b=turn(i,ball[0],ball[1],ball[2]+e),c=turn(i,o[0]-H,o[1],o[2]+e);L(b,c,col[i],3);O(b,ink,3.5);O(c,ink,3.5)}
+  const n=P(turn(i,shaft[0]-8,shaft[1]-20,shaft[2]-26));g.fillStyle=col[i];g.font='600 14px system-ui';g.textAlign='center';g.fillText('motor '+(i+1)+' ('+'xyz'[i]+')',n[0],n[1])}
+ const c=[];for(let k=0;k<8;k++)c.push([at[0]+(k&1?H:-H),at[1]+(k&2?H:-H),at[2]+(k&4?H:-H)]);
+ for(const q of[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]]){g.fillStyle=ink;g.globalAlpha=.10;g.beginPath();q.forEach((k,i)=>{const p=P(c[k]);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});g.closePath();g.fill();g.globalAlpha=1;g.strokeStyle=ink;g.lineWidth=1.5;g.stroke()}}
+// how x, y and z moved the picture on 26 Dec, turned to the same length
+const see=p=>[.9025*p[0]+.3904*p[1]-.07*p[2],-.4305*p[0]+.9207*p[1]+.05*p[2]];
+function view(f){const[g,w,h]=fit($('v')),all=F.map(q=>see(q.slice(1,4))).concat((D.real||[]).map(q=>see(q.slice(1,4))));let m=.3;for(const p of all)m=Math.max(m,Math.abs(p[0]),Math.abs(p[1]));const s=Math.min(w,h)/2/(m*1.3),X=p=>[w/2+p[0]*s,h/2+p[1]*s],dim=css('--dim'),ink=css('--ink');
+ [['x',1,0,'--x'],['y',0,1,'--y']].forEach(([n,a,b,c])=>{const p=X(see([a*m*1.1,b*m*1.1,0])),q=X([0,0]);g.strokeStyle=css(c);g.globalAlpha=.6;g.lineWidth=1.5;g.beginPath();g.moveTo(...q);g.lineTo(...p);g.stroke();g.globalAlpha=1;g.fillStyle=css(c);g.font='600 14px system-ui';g.textAlign='center';g.fillText(n,p[0]+8,p[1]+4)});
+ const path=(A,c,k,u)=>{g.strokeStyle=c;g.lineWidth=k;g.beginPath();A.forEach((q,i)=>{if(q[0]>u)return;const p=X(see(q.slice(1,4)));i?g.lineTo(...p):g.moveTo(...p)});g.stroke()};
+ g.globalAlpha=.25;path(F,ink,2,1e9);g.globalAlpha=1;path(F,ink,3,t);if(D.real)path(D.real,css('--real'),2,t);
+ D.points.forEach((p,i)=>{if(D.points.findIndex(q=>q.join()==p.join())<i)return;const q=X(see(p));g.fillStyle=ink;g.beginPath();g.arc(...q,4,0,7);g.fill();g.font='13px system-ui';g.textAlign='left';g.fillText(D.points.map((o,j)=>o.join()==p.join()?j+1:0).filter(Boolean).join(', '),q[0]+9,q[1]-9)});
+ const dot=(p,c)=>{g.strokeStyle=c;g.lineWidth=3;g.beginPath();g.arc(...X(see(p)),9,0,7);g.stroke()};dot(f.slice(1,4),ink);if(D.real)dot(mix(D.real,t).slice(1,4),css('--real'));
+ const u=[.01,.02,.05,.1,.2,.5,1,2,5].filter(v=>v*s<w*.35).pop()||.01;g.strokeStyle=dim;g.lineWidth=3;g.beginPath();g.moveTo(16,h-16);g.lineTo(16+u*s,h-16);g.stroke();g.fillStyle=dim;g.textAlign='left';g.font='13px system-ui';g.fillText(u+' mm',16,h-24)}
+function draw(){const f=mix(F,t),n=D.arrivals.findIndex(a=>t<a+1);machine(f);view(f);$('t').value=t;$('now').textContent=t.toFixed(1)+' / '+T.toFixed(1)+' s';[...$('pts').rows].forEach((e,i)=>e.className=i-1==n?'on':'');
+ const R=D.real&&mix(D.real,t);$('live').innerHTML='<tr><th></th><th>x</th><th>y</th><th>z</th></tr><tr><td>simulated, mm</td>'+f.slice(1,4).map(v=>`<td>${v.toFixed(3)}</td>`).join('')+'</tr>'+(R?'<tr style="color:var(--real)"><td>real, mm</td>'+R.slice(1,4).map(v=>`<td>${v.toFixed(3)}</td>`).join('')+'</tr>':'')+'<tr><td>horn 1, 2, 3, deg</td>'+f.slice(4).map(v=>`<td>${v.toFixed(2)}</td>`).join('')+'</tr>'}
+function loop(ms){if(run){t+=Math.min(.1,(ms-last)/1000);if(t>T+.5)t=0;draw()}last=ms;requestAnimationFrame(loop)}
+$('play').onclick=()=>{run=!run;$('play').textContent=run?'Pause':'Play'};$('t').oninput=e=>{run=false;$('play').textContent='Play';t=+e.target.value;draw()};
+let g0=null;$('m').onpointerdown=e=>{g0=[e.clientX,e.clientY];e.target.setPointerCapture(e.pointerId)};$('m').onpointermove=e=>{if(!g0)return;yaw+=(e.clientX-g0[0])*.008;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-g0[1])*.008));g0=[e.clientX,e.clientY];draw()};$('m').onpointerup=()=>g0=null;$('m').style.touchAction='none';
+onresize=draw;if(location.hash){run=false;t=+location.hash.slice(1);draw()}requestAnimationFrame(loop);
+</script></body></html>
